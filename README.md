@@ -2,102 +2,62 @@
 
 An integrated, security-first real-time computer control system designed to let ChatGPT interact with an explicitly authorized Windows PC.
 
-> **Status: developer preview (0.1.0).** The repository now includes a loopback-only Windows agent prototype with authenticated session start/stop, screenshot capture, mouse and keyboard actions, and a basic WebSocket live endpoint. It is not yet a production remote-control service and is not yet connected to ChatGPT.
+> **Status: developer preview (0.2.0).** The repository now includes a loopback-only Windows agent, an authenticated outbound WebSocket relay client, a single-process relay API, and an initial Streamable HTTP MCP gateway. End-to-end remote deployment and ChatGPT connection have not yet been validated.
 
-## Current prototype
+## Current capabilities in code
 
-- Authenticated local HTTP API.
-- Explicit session start and stop.
-- Screenshot capture as JPEG.
-- Mouse move/click/scroll and keyboard text/key/hotkey actions.
-- WebSocket endpoint for repeated screen frames and action messages.
-- Loopback-only bind enforced by the agent.
-- Local policy engine with fail-closed decisions.
-- Emergency stop endpoint.
-- PowerShell setup and launcher scripts for Windows.
+- Local Windows screenshot capture and mouse/keyboard actions.
+- Explicit local control-session start and stop.
+- Outbound WSS connection from Windows to a relay (no router port forwarding).
+- Separate device, controller, and MCP access secrets.
+- Relay request/response correlation for connected devices.
+- MCP tools for device listing, session start/stop, screenshot, mouse, and keyboard.
+- PowerShell setup and launcher scripts for the local agent.
+- Basic authorization and relay tests.
 
-See [Windows Quickstart](docs/QUICKSTART_WINDOWS.md) before running it.
+## Project components
 
-## Quick start on Windows
+1. **Windows agent** — captures the desktop and executes approved local actions.
+2. **Remote relay** — maintains authenticated outbound device connections and forwards typed requests.
+3. **MCP gateway** — exposes computer-control tools through Streamable HTTP.
+4. **Policy layer** — local session checks and permission validation.
+5. **Desktop companion UI** — planned pairing, connection status, permission controls, logs, pause, and emergency stop.
 
-From the repository folder, open PowerShell:
+## Documentation
 
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\install_windows.ps1
-.\scripts\start_agent.ps1
-```
-
-The launcher prints a temporary local bearer token. Keep it private. Do not send it in chat or commit it.
-
-## Goals
-
-- Live screen capture and low-latency visual feedback.
-- Mouse and keyboard control through a local Windows agent.
-- Window, application, and file workflows.
-- Assisted workflows for Blender, Unreal Engine, and Bethesda Creation Kit.
-- A ChatGPT-compatible MCP tool interface.
-- Two-way interaction: the user can take over at any time.
-- Auditable actions, clear control indicators, pause, and emergency stop.
-
-## Architecture
-
-The project is one integrated product with separable internal components:
-
-1. **ChatGPT tool gateway** — exposes narrowly scoped tools through a supported MCP connection.
-2. **Windows agent** — runs locally, captures the desktop, and performs approved actions.
-3. **Secure session channel** — authenticated, encrypted communication initiated by the local agent.
-4. **Policy and safety layer** — validates every action against the active session permissions.
-5. **Desktop companion UI** — pairing, connection status, permission controls, logs, and emergency stop.
-
-See [Architecture](docs/ARCHITECTURE.md) and [Security](docs/SECURITY.md).
-
-## Permission model
-
-- Observe: screen and window state.
-- Interact: mouse, keyboard, and ordinary UI actions.
-- Developer: approved project files and development applications.
-- Administrator: elevated actions only through a separate Windows consent flow.
-- High-risk: destructive, security-sensitive, or external data-transfer actions require per-action confirmation.
-
-A connected ChatGPT session must never silently become unrestricted Windows administrator access. The user must be able to pause or terminate control immediately.
-
-## Repository layout
-
-```text
-src/chatgpt_remote_control/  Python agent and policy package
-scripts/                     Windows install and launch scripts
-docs/                        Architecture, security, and setup docs
-tests/                       Automated tests
-.github/workflows/           CI test workflow
-```
+- [Windows Quickstart](docs/QUICKSTART_WINDOWS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Security](docs/SECURITY.md)
+- [Remote Relay Deployment](docs/REMOTE_RELAY_DEPLOYMENT.md)
+- [MCP Gateway](docs/MCP_GATEWAY.md)
 
 ## Development roadmap
 
-- [x] Create the independent private repository.
-- [x] Establish project scope, architecture, and security baseline.
-- [x] Add the first loopback-only Windows agent prototype.
-- [x] Add screenshot and basic mouse/keyboard endpoints.
-- [x] Add a first WebSocket frame/action loop.
-- [x] Add Windows setup and launch scripts.
-- [ ] Run automated tests and Windows smoke tests.
-- [ ] Add authenticated device pairing and secure remote session transport.
-- [ ] Add a remote MCP gateway and ChatGPT connection instructions.
-- [ ] Add desktop companion UI, logs, pause, and emergency stop.
-- [ ] Add application-specific workflows and packaging.
+- [x] Independent private repository and project baseline.
+- [x] Local Windows agent prototype.
+- [x] Local screenshot and basic mouse/keyboard endpoints.
+- [x] Authenticated outbound WebSocket remote-agent client.
+- [x] Initial single-process relay API.
+- [x] Initial Streamable HTTP MCP tools.
+- [ ] Run CI and Windows end-to-end tests.
+- [ ] Replace provisioned shared secrets with one-time device pairing and revocation.
+- [ ] Add persistent relay state, audit log, rate limits, and multi-instance support.
+- [ ] Add OAuth or another supported user authorization flow for the hosted MCP endpoint.
+- [ ] Add live image streaming optimized for interactive use.
+- [ ] Add desktop companion UI, user takeover, and local emergency stop UI.
+- [ ] Package and sign the Windows installer.
 
 ## Security warning
 
-The agent intentionally binds to loopback only. Do not expose port 8765 through router port forwarding or bind the prototype to a public/LAN address. Remote access will be added through a separately reviewed authenticated TLS gateway. Keep the bearer token secret.
+The relay and MCP gateway are early developer-preview components. Deploy only behind HTTPS/WSS, use independent high-entropy secrets, and keep the relay and MCP controller credentials private. The relay is single-process and stores active connections in memory. Do not expose the local Windows agent port to the internet. Do not use this preview for unattended or high-risk computer operations.
 
-## Development principles
+## Permission principles
 
-- Least privilege by default; grant broader permissions only when explicitly enabled.
-- No hidden persistence, stealth operation, credential harvesting, or covert monitoring.
-- No arbitrary command execution without a scoped policy and explicit authorization.
-- No destructive action without confirmation.
-- Keep the user informed while the computer is being controlled.
-- Treat game anti-cheat and application security boundaries as out of scope for bypass.
+- Least privilege by default.
+- Visible indication while remote control is active.
+- User pause and takeover must remain available locally.
+- Destructive and external-transfer actions require separate confirmation.
+- No stealth operation, credential harvesting, covert monitoring, or security-control bypass.
 
 ## License
 
