@@ -1,6 +1,6 @@
-# 配对与设备生命周期设计（尚未实现）
+# 配对与设备生命周期（开发预览实现状态）
 
-> 本文是下一阶段实现规格，不代表当前版本已经支持数字配对码。当前远程 Agent 仍使用预先配置的 `CHATGPT_RC_DEVICE_TOKEN`。
+> 当前已实现预览版六位配对码、一次性兑换、Windows 控制台批准、状态查询、设备列表与撤销接口。配对记录暂存内存；Windows 远程 Agent 仍使用预配置的共享 `CHATGPT_RC_DEVICE_TOKEN`，尚未签发独立设备凭据。
 
 ## 1. 配对体验
 
@@ -27,7 +27,7 @@
 
 ## 3. 目标 API 契约
 
-以下是建议接口，尚未实现；最终路径与字段须在开发时统一更新：
+以下接口已在预览代码中实现：
 
 ### Windows Agent
 
@@ -40,9 +40,9 @@
 
 - `POST /v1/pairing/redeem`：插件提交配对码，返回待本机批准的请求 ID。
 - `GET /v1/pairing/status/{request_id}`：查询批准状态。
-- `POST /v1/devices/{device_id}/revoke`：撤销设备凭据。
+- `DELETE /v1/devices/{device_id}/revoke`：撤销设备配对。\n- `GET /v1/paired-devices`：列出已绑定设备。
 
-成功兑换后返回的应是短时、单用途的配对事务标识；不能在用户批准前返回可控制设备的长期 token。
+成功兑换只返回短时配对请求 ID；必须在 Windows 本机明确批准后才登记设备。当前仍未签发每台设备独立的长期凭据。
 
 ## 4. 凭据生命周期
 
