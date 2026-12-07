@@ -68,11 +68,13 @@ def authorize_action(
             "This action requires explicit Windows administrator consent.",
         )
 
-    if request.risk in (Risk.DESTRUCTIVE, Risk.EXTERNAL_TRANSFER):
-        if not request.confirmation_granted:
-            return PolicyResult(
-                Decision.REQUIRE_CONFIRMATION,
-                "This high-risk action requires separate per-action confirmation.",
-            )
+    if (
+        request.risk in (Risk.DESTRUCTIVE, Risk.EXTERNAL_TRANSFER)
+        and not request.confirmation_granted
+    ):
+        return PolicyResult(
+            Decision.REQUIRE_CONFIRMATION,
+            "This high-risk action requires separate per-action confirmation.",
+        )
 
     return PolicyResult(Decision.ALLOW, "Approved by the local policy engine.")
