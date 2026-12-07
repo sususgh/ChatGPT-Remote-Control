@@ -14,8 +14,21 @@ An integrated, security-first real-time computer control system designed to let 
 - Loopback-only bind enforced by the agent.
 - Local policy engine with fail-closed decisions.
 - Emergency stop endpoint.
+- PowerShell setup and launcher scripts for Windows.
 
 See [Windows Quickstart](docs/QUICKSTART_WINDOWS.md) before running it.
+
+## Quick start on Windows
+
+From the repository folder, open PowerShell:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\install_windows.ps1
+.\scripts\start_agent.ps1
+```
+
+The launcher prints a temporary local bearer token. Keep it private. Do not send it in chat or commit it.
 
 ## Goals
 
@@ -53,8 +66,10 @@ A connected ChatGPT session must never silently become unrestricted Windows admi
 
 ```text
 src/chatgpt_remote_control/  Python agent and policy package
+scripts/                     Windows install and launch scripts
 docs/                        Architecture, security, and setup docs
 tests/                       Automated tests
+.github/workflows/           CI test workflow
 ```
 
 ## Development roadmap
@@ -64,6 +79,7 @@ tests/                       Automated tests
 - [x] Add the first loopback-only Windows agent prototype.
 - [x] Add screenshot and basic mouse/keyboard endpoints.
 - [x] Add a first WebSocket frame/action loop.
+- [x] Add Windows setup and launch scripts.
 - [ ] Run automated tests and Windows smoke tests.
 - [ ] Add authenticated device pairing and secure remote session transport.
 - [ ] Add a remote MCP gateway and ChatGPT connection instructions.
