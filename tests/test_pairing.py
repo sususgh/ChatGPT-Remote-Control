@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+
 from chatgpt_remote_control import pairing, relay
 
 
