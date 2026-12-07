@@ -15,11 +15,11 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
-Write-Host "Upgrading pip and installing desktop dependencies..."
+Write-Host "Upgrading pip and installing desktop and remote-agent dependencies..."
 & $VenvPython -m pip install --upgrade pip
 if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
 
-& $VenvPython -m pip install -e ".[desktop]"
+& $VenvPython -m pip install -e ".[desktop,remote]"
 if ($LASTEXITCODE -ne 0) { throw "Project dependency installation failed." }
 
 Write-Host ""
