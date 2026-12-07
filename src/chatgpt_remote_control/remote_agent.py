@@ -3,11 +3,56 @@ from __future__ import annotations
 import asyncio, json, os, socket, time
 from typing import Any
 import websockets
+import httpx
 from chatgpt_remote_control import agent
 
 RELAY_URL = os.environ.get("CHATGPT_RC_RELAY_URL", "")
 DEVICE_TOKEN = os.environ.get("CHATGPT_RC_DEVICE_TOKEN", "")
 DEVICE_ID = os.environ.get("CHATGPT_RC_DEVICE_ID", socket.gethostname())
+RELAY_API_URL = os.environ.get("CHATGPT_RC_RELAY_API_URL", "http://127.0.0.1:8766")
+
+
+async def _pairing_console() -> None:
+    """Display one-time codes and require visible local approval in the Windows console."""
+    headers = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
+    async with httpx.AsyncClient(base_url=RELAY_API_URL.rstrip("/"), timeout=10.0) as client:
+        while True:
+            try:
+                response = await client.post("/v1/pairing/code", headers=headers,
+                    json={"device_id": DEVICE_ID, "display_name": DEVICE_ID})
+                if response.status_code == 409:
+                    print("[ChatGPT Remote Control] This computer is already paired.")
+                    return
+                response.raise_for_status()
+                result = response.json()
+                expires_at = time.time() + int(result.get("expires_in", 300))
+                print("\n[ChatGPT Remote Control] Pairing code (valid for 5 minutes):")
+                print(f"    {result['code']}\n")
+                while time.time() < expires_at:
+                    pending = await client.get("/v1/pairing/pending",
+                        params={"device_id": DEVICE_ID}, headers=headers)
+                    pending.raise_for_status()
+                    item = pending.json()
+                    if item.get("request_id"):
+                        print(f"[ChatGPT Remote Control] ChatGPT requests to pair: {item.get('display_name', DEVICE_ID)}")
+                        answer = await asyncio.to_thread(
+                            input, "Approve this pairing on this PC? Type YES to approve, anything else to reject: "
+                        )
+                        decision = await client.post("/v1/pairing/decision",
+                            params={"device_id": DEVICE_ID}, headers=headers,
+                            json={"request_id": item["request_id"], "approve": answer.strip() == "YES"})
+                        decision.raise_for_status()
+                        print(f"[ChatGPT Remote Control] Pairing result: {decision.json().get('status')}")
+                        if decision.json().get("status") == "paired":
+                            return
+                        break
+                    await asyncio.sleep(2)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                print(f"[ChatGPT Remote Control] Pairing service unavailable: {str(exc)[:180]}")
+                await asyncio.sleep(5)
+
 
 async def _handle_request(message: dict[str, Any]) -> dict[str, Any]:
     operation = message.get("operation")
@@ -29,6 +74,7 @@ async def run_remote_agent() -> None:
     if not DEVICE_TOKEN: raise RuntimeError("CHATGPT_RC_DEVICE_TOKEN is not configured.")
     if not DEVICE_ID or len(DEVICE_ID) > 80: raise RuntimeError("CHATGPT_RC_DEVICE_ID is invalid.")
     delay = 1.0
+    pairing_task = asyncio.create_task(_pairing_console())
     while True:
         try:
             async with websockets.connect(RELAY_URL, ping_interval=20, ping_timeout=20,
@@ -55,7 +101,9 @@ async def run_remote_agent() -> None:
                                                   "result":result}))
                 finally:
                     heartbeat_task.cancel()
-        except asyncio.CancelledError: raise
+        except asyncio.CancelledError:
+            pairing_task.cancel()
+            raise
         except Exception:
             await asyncio.sleep(delay)
             delay = min(delay*2, 30)
