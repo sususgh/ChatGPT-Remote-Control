@@ -1,10 +1,18 @@
 """Authenticated remote relay gateway for connected desktop agents."""
 from __future__ import annotations
-import asyncio, hmac, os, time, uuid
+
+import asyncio
+import hmac
+import logging
+import os
+import time
+import uuid
 from contextlib import asynccontextmanager
 from typing import Any
+
 from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
+
 from chatgpt_remote_control import pairing
 
 DEVICE_TOKEN = os.environ.get("CHATGPT_RC_DEVICE_TOKEN", "")
@@ -13,6 +21,7 @@ REQUEST_TIMEOUT = float(os.environ.get("CHATGPT_RC_REQUEST_TIMEOUT", "15"))
 _devices: dict[str, WebSocket] = {}
 _pending: dict[str, asyncio.Future[dict[str, Any]]] = {}
 _lock = asyncio.Lock()
+logger = logging.getLogger(__name__)
 
 class RemoteAction(BaseModel):
     type: str
@@ -48,7 +57,7 @@ async def _request_device(device_id: str, operation: str, payload: dict[str, Any
         await socket.send_json({"type":"request","request_id":request_id,
             "operation":operation,"payload":payload or {},"issued_at":time.time()})
         return await asyncio.wait_for(future, timeout=REQUEST_TIMEOUT)
-    except asyncio.TimeoutError as exc:
+    except TimeoutError as exc:
         raise HTTPException(status_code=504, detail="Device request timed out.") from exc
     except (WebSocketDisconnect, RuntimeError) as exc:
         raise HTTPException(status_code=502, detail="Device connection was lost.") from exc
@@ -63,8 +72,10 @@ async def lifespan(_: FastAPI):
         sockets = list(_devices.values())
         _devices.clear()
     for socket in sockets:
-        try: await socket.close(code=1001)
-        except Exception: pass
+        try:
+            await socket.close(code=1001)
+        except (OSError, RuntimeError, WebSocketDisconnect) as exc:
+            logger.debug("Socket already closed during relay shutdown: %s", exc)
 
 app = FastAPI(title="ChatGPT Remote Control Relay", version="0.3.0", lifespan=lifespan)
 app.include_router(pairing.router)
@@ -124,8 +135,10 @@ async def device_connect(websocket: WebSocket):
             previous = _devices.get(device_id)
             _devices[device_id] = websocket
         if previous is not None and previous is not websocket:
-            try: await previous.close(code=4001, reason="Replaced by a newer authenticated connection")
-            except Exception: pass
+            try:
+                await previous.close(code=4001, reason="Replaced by a newer authenticated connection")
+            except (OSError, RuntimeError, WebSocketDisconnect) as exc:
+                logger.debug("Previous device socket was already closed: %s", exc)
         await websocket.send_json({"type":"connected","device_id":device_id})
         while True:
             message = await websocket.receive_json()
