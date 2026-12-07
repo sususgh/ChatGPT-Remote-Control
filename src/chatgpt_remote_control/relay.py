@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
+from chatgpt_remote_control import pairing
 
 DEVICE_TOKEN = os.environ.get("CHATGPT_RC_DEVICE_TOKEN", "")
 CONTROLLER_TOKEN = os.environ.get("CHATGPT_RC_CONTROLLER_TOKEN", "")
@@ -38,6 +39,8 @@ async def _request_device(device_id: str, operation: str, payload: dict[str, Any
         socket = _devices.get(device_id)
         if socket is None:
             raise HTTPException(status_code=404, detail="Device is not connected.")
+        if not pairing.is_paired(device_id):
+            raise HTTPException(status_code=403, detail="Device has not been paired or was revoked.")
         request_id = str(uuid.uuid4())
         future = asyncio.get_running_loop().create_future()
         _pending[request_id] = future
@@ -63,7 +66,8 @@ async def lifespan(_: FastAPI):
         try: await socket.close(code=1001)
         except Exception: pass
 
-app = FastAPI(title="ChatGPT Remote Control Relay", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="ChatGPT Remote Control Relay", version="0.3.0", lifespan=lifespan)
+app.include_router(pairing.router)
 
 @app.get("/health")
 def health():
@@ -74,7 +78,7 @@ def health():
 async def list_devices(authorization: str | None = Header(default=None)):
     _check_controller(authorization)
     async with _lock:
-        return {"devices":[{"device_id":key,"connected":True} for key in _devices]}
+        return {"devices":[{"device_id":key,"connected":True} for key in _devices if pairing.is_paired(key)]}
 
 @app.get("/v1/devices/{device_id}/screenshot")
 async def screenshot(device_id: str, authorization: str | None = Header(default=None)):
@@ -112,6 +116,10 @@ async def device_connect(websocket: WebSocket):
         if not isinstance(requested_id, str) or not requested_id or len(requested_id) > 80:
             await websocket.close(code=4400); return
         device_id = requested_id
+        registered = pairing._devices.get(device_id)
+        if registered and registered.get("revoked_at"):
+            await websocket.close(code=4403, reason="Device pairing has been revoked")
+            return
         async with _lock:
             previous = _devices.get(device_id)
             _devices[device_id] = websocket
