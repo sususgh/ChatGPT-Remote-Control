@@ -10,10 +10,10 @@ import asyncio
 import base64
 import hmac
 import os
-import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
+from io import BytesIO
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
@@ -73,7 +73,6 @@ def _capture_jpeg() -> str:
     try:
         import mss
         from PIL import Image
-        from io import BytesIO
 
         with mss.mss() as sct:
             monitor = sct.monitors[1]
@@ -144,8 +143,7 @@ def stop_session() -> dict[str, Any]:
     try:
         gui = _pyautogui()
         gui.mouseUp()
-        # pyautogui has no reliable cross-platform way to enumerate held keys;
-        # this MVP only emits discrete press/hotkey actions, never key-down.
+        # This MVP emits discrete key presses, never persistent key-down events.
     except Exception:
         pass
     return {"active": False, "emergency_stopped": True}
@@ -206,20 +204,26 @@ def action(payload: Action, authorization: str | None = Header(default=None)):
 
 @app.websocket("/v1/live")
 async def live_control(websocket: WebSocket):
-    token = websocket.query_params.get("token", "")
-    if not AGENT_TOKEN or not hmac.compare_digest(token, AGENT_TOKEN):
+    # Authenticate in the first message so the secret is not leaked in URL logs.
+    await websocket.accept()
+    try:
+        auth_message = await asyncio.wait_for(websocket.receive_json(), timeout=5)
+    except (asyncio.TimeoutError, WebSocketDisconnect):
         await websocket.close(code=4401)
         return
+    token = auth_message.get("token", "") if isinstance(auth_message, dict) else ""
+    if not AGENT_TOKEN or not isinstance(token, str) or not hmac.compare_digest(token, AGENT_TOKEN):
+        await websocket.close(code=4401)
+        return
+
     with _state_lock:
         active = _session_active and not _emergency_stopped
     if not active:
         await websocket.close(code=4423)
         return
 
-    await websocket.accept()
     try:
         while True:
-            # Stream a fresh frame, then accept an optional typed action.
             frame = await asyncio.to_thread(_capture_jpeg)
             await websocket.send_json({
                 "type": "frame",
@@ -228,7 +232,9 @@ async def live_control(websocket: WebSocket):
                 "timestamp": time.time(),
             })
             try:
-                message = await asyncio.wait_for(websocket.receive_json(), timeout=1 / MAX_SCREEN_FPS)
+                message = await asyncio.wait_for(
+                    websocket.receive_json(), timeout=1 / MAX_SCREEN_FPS
+                )
             except asyncio.TimeoutError:
                 continue
             if not isinstance(message, dict) or message.get("type") != "action":
