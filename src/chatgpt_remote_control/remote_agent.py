@@ -15,6 +15,24 @@ RELAY_API_URL = os.environ.get("CHATGPT_RC_RELAY_API_URL", "http://127.0.0.1:876
 async def _pairing_console() -> None:
     """Display one-time codes and require visible local approval in the Windows console."""
     headers = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
+    pasted_code = await asyncio.to_thread(input, "Paste ChatGPT-generated pairing code (Enter to show PC code): ")
+    if pasted_code.strip():
+        async with httpx.AsyncClient(base_url=RELAY_API_URL.rstrip("/"), timeout=10.0) as client:
+            response = await client.post("/v1/pairing/redeem-from-desktop", params={"device_id": DEVICE_ID}, headers={"Authorization": f"Bearer {DEVICE_TOKEN}"}, json={"code": pasted_code.strip()})
+            response.raise_for_status()
+            request_id = response.json()["request_id"]
+            print("Pairing request submitted; approve it on this PC.")
+            while True:
+                pending = await client.get("/v1/pairing/pending", params={"device_id": DEVICE_ID}, headers={"Authorization": f"Bearer {DEVICE_TOKEN}"})
+                pending.raise_for_status()
+                item = pending.json()
+                if item.get("request_id") == request_id:
+                    answer = await asyncio.to_thread(input, "Approve pairing? Type YES: ")
+                    decision = await client.post("/v1/pairing/decision", params={"device_id": DEVICE_ID}, headers={"Authorization": f"Bearer {DEVICE_TOKEN}"}, json={"request_id": request_id, "approve": answer.strip() == "YES"})
+                    decision.raise_for_status()
+                    print("Pairing result: " + decision.json().get("status", "unknown"))
+                    return
+                await asyncio.sleep(2)
     async with httpx.AsyncClient(base_url=RELAY_API_URL.rstrip("/"), timeout=10.0) as client:
         while True:
             try:
