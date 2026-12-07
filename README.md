@@ -2,7 +2,20 @@
 
 An integrated, security-first real-time computer control system designed to let ChatGPT interact with an explicitly authorized Windows PC.
 
-> **Status: early project scaffold.** This repository currently contains architecture and security documentation. It does not yet provide working remote desktop control. Do not expose an unfinished agent to the public internet.
+> **Status: developer preview (0.1.0).** The repository now includes a loopback-only Windows agent prototype with authenticated session start/stop, screenshot capture, mouse and keyboard actions, and a basic WebSocket live endpoint. It is not yet a production remote-control service and is not yet connected to ChatGPT.
+
+## Current prototype
+
+- Authenticated local HTTP API.
+- Explicit session start and stop.
+- Screenshot capture as JPEG.
+- Mouse move/click/scroll and keyboard text/key/hotkey actions.
+- WebSocket endpoint for repeated screen frames and action messages.
+- Loopback-only bind enforced by the agent.
+- Local policy engine with fail-closed decisions.
+- Emergency stop endpoint.
+
+See [Windows Quickstart](docs/QUICKSTART_WINDOWS.md) before running it.
 
 ## Goals
 
@@ -36,11 +49,11 @@ See [Architecture](docs/ARCHITECTURE.md) and [Security](docs/SECURITY.md).
 
 A connected ChatGPT session must never silently become unrestricted Windows administrator access. The user must be able to pause or terminate control immediately.
 
-## Planned repository layout
+## Repository layout
 
 ```text
-src/chatgpt_remote_control/  Python package
-docs/                        Architecture and security docs
+src/chatgpt_remote_control/  Python agent and policy package
+docs/                        Architecture, security, and setup docs
 tests/                       Automated tests
 ```
 
@@ -48,13 +61,18 @@ tests/                       Automated tests
 
 - [x] Create the independent private repository.
 - [x] Establish project scope, architecture, and security baseline.
-- [ ] Build the Windows agent shell and health/status reporting.
-- [ ] Add authenticated device pairing and secure session transport.
-- [ ] Add screenshot capture and user-visible streaming.
-- [ ] Add scoped mouse, keyboard, and window tools.
-- [ ] Add the MCP server and ChatGPT connection instructions.
+- [x] Add the first loopback-only Windows agent prototype.
+- [x] Add screenshot and basic mouse/keyboard endpoints.
+- [x] Add a first WebSocket frame/action loop.
+- [ ] Run automated tests and Windows smoke tests.
+- [ ] Add authenticated device pairing and secure remote session transport.
+- [ ] Add a remote MCP gateway and ChatGPT connection instructions.
 - [ ] Add desktop companion UI, logs, pause, and emergency stop.
 - [ ] Add application-specific workflows and packaging.
+
+## Security warning
+
+The agent intentionally binds to loopback only. Do not expose port 8765 through router port forwarding or bind the prototype to a public/LAN address. Remote access will be added through a separately reviewed authenticated TLS gateway. Keep the bearer token secret.
 
 ## Development principles
 
