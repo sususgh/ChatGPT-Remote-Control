@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import hmac
 import os
+import re
 
 import httpx
 from fastapi import FastAPI, Request
@@ -15,6 +16,12 @@ RELAY_CONTROLLER_TOKEN = os.environ.get("CHATGPT_RC_CONTROLLER_TOKEN", "")
 MCP_ACCESS_TOKEN = os.environ.get("CHATGPT_RC_MCP_ACCESS_TOKEN", "")
 
 mcp = FastMCP("ChatGPT Remote Control", stateless_http=True)
+
+
+def _device_path(device_id: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", device_id):
+        raise ValueError("Invalid device ID. Use 1-80 letters, numbers, dots, underscores, or hyphens.")
+    return f"/v1/devices/{device_id}"
 
 
 async def _relay_request(method: str, path: str, payload: dict | None = None):
@@ -39,19 +46,19 @@ async def computer_list_devices() -> dict:
 @mcp.tool()
 async def computer_start_session(device_id: str) -> dict:
     """Start an explicitly requested remote-control session on a paired device."""
-    return await _relay_request("POST", f"/v1/devices/{device_id}/session/start")
+    return await _relay_request("POST", _device_path(device_id) + "/session/start")
 
 
 @mcp.tool()
 async def computer_get_screenshot(device_id: str) -> dict:
     """Capture the screen of a device with an active control session."""
-    return await _relay_request("GET", f"/v1/devices/{device_id}/screenshot")
+    return await _relay_request("GET", _device_path(device_id) + "/screenshot")
 
 
 @mcp.tool()
 async def computer_mouse_move(device_id: str, x: int, y: int) -> dict:
     """Move the mouse pointer to desktop coordinates."""
-    return await _relay_request("POST", f"/v1/devices/{device_id}/action",
+    return await _relay_request("POST", _device_path(device_id) + "/action",
                                 {"type": "mouse_move", "x": x, "y": y})
 
 
@@ -100,7 +107,7 @@ async def computer_mouse_scroll(device_id: str, amount: int) -> dict:
 @mcp.tool()
 async def computer_stop_session(device_id: str) -> dict:
     """Stop remote control on a device and release the mouse button state."""
-    return await _relay_request("POST", f"/v1/devices/{device_id}/session/stop")
+    return await _relay_request("POST", _device_path(device_id) + "/session/stop")
 
 
 @contextlib.asynccontextmanager
