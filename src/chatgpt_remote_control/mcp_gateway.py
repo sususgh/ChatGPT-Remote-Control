@@ -45,9 +45,15 @@ async def computer_list_devices() -> dict:
 
 
 @mcp.tool()
+async def computer_generate_pairing_code() -> dict:
+    """Generate a six-digit, five-minute, single-use code to paste into the Windows computer."""
+    return await _relay_request("POST", "/v1/pairing/controller-code")
+
+
+@mcp.tool()
 async def computer_pair_device(code: str) -> dict:
     """Pair a Windows computer by redeeming its six-digit, one-time code. The user must approve on Windows."""
-    if not re.fullmatch(r"\\d{6}", code):
+    if not re.fullmatch(r"\d{6}", code):
         raise ValueError("Pairing code must contain exactly six digits.")
     return await _relay_request("POST", "/v1/pairing/redeem", {"code": code})
 
