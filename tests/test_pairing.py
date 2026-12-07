@@ -1,0 +1,67 @@
+from fastapi.testclient import TestClient
+from chatgpt_remote_control import pairing, relay
+
+
+def setup_function():
+    pairing._codes.clear()
+    pairing._requests.clear()
+    pairing._devices.clear()
+    pairing._attempts.clear()
+
+
+def test_pairing_requires_local_approval_and_supports_revocation(monkeypatch):
+    monkeypatch.setattr(pairing, "DEVICE_TOKEN", "device-secret")
+    monkeypatch.setattr(pairing, "CONTROLLER_TOKEN", "controller-secret")
+    device_headers = {"Authorization": "Bearer device-secret"}
+    controller_headers = {"Authorization": "Bearer controller-secret"}
+
+    with TestClient(relay.app) as client:
+        created = client.post("/v1/pairing/code", headers=device_headers,
+                              json={"device_id": "DESKTOP-01", "display_name": "My PC"})
+        assert created.status_code == 200
+        code = created.json()["code"]
+        assert len(code) == 6 and code.isdigit()
+
+        redeemed = client.post("/v1/pairing/redeem", headers=controller_headers,
+                               json={"code": code})
+        assert redeemed.status_code == 200
+        request_id = redeemed.json()["request_id"]
+        assert redeemed.json()["status"] == "awaiting_local_approval"
+
+        # A code is single-use.
+        again = client.post("/v1/pairing/redeem", headers=controller_headers,
+                            json={"code": code})
+        assert again.status_code == 400
+
+        pending = client.get("/v1/pairing/pending", headers=device_headers,
+                             params={"device_id": "DESKTOP-01"})
+        assert pending.status_code == 200
+        assert pending.json()["request_id"] == request_id
+
+        decision = client.post("/v1/pairing/decision", headers=device_headers,
+                               params={"device_id": "DESKTOP-01"},
+                               json={"request_id": request_id, "approve": True})
+        assert decision.status_code == 200
+        assert decision.json()["status"] == "paired"
+
+        devices = client.get("/v1/paired-devices", headers=controller_headers)
+        assert devices.json()["devices"][0]["device_id"] == "DESKTOP-01"
+
+        revoked = client.delete("/v1/devices/DESKTOP-01/revoke", headers=controller_headers)
+        assert revoked.status_code == 200
+        assert pairing.is_paired("DESKTOP-01") is False
+
+
+def test_pairing_code_requires_device_auth(monkeypatch):
+    monkeypatch.setattr(pairing, "DEVICE_TOKEN", "device-secret")
+    with TestClient(relay.app) as client:
+        response = client.post("/v1/pairing/code", json={"device_id": "PC"})
+    assert response.status_code == 401
+
+
+def test_remote_actions_require_paired_device(monkeypatch):
+    monkeypatch.setattr(relay, "CONTROLLER_TOKEN", "controller-secret")
+    with TestClient(relay.app) as client:
+        response = client.get("/v1/devices/PC/screenshot",
+                              headers={"Authorization": "Bearer controller-secret"})
+    assert response.status_code == 404
