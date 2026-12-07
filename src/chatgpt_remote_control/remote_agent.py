@@ -1,15 +1,24 @@
 """Outbound WebSocket client connecting a local agent to the relay."""
 from __future__ import annotations
-import asyncio, json, os, socket, time
+
+import asyncio
+import json
+import logging
+import os
+import socket
+import time
 from typing import Any
-import websockets
+
 import httpx
+import websockets
+
 from chatgpt_remote_control import agent
 
 RELAY_URL = os.environ.get("CHATGPT_RC_RELAY_URL", "")
 DEVICE_TOKEN = os.environ.get("CHATGPT_RC_DEVICE_TOKEN", "")
 DEVICE_ID = os.environ.get("CHATGPT_RC_DEVICE_ID", socket.gethostname())
 RELAY_API_URL = os.environ.get("CHATGPT_RC_RELAY_API_URL", "http://127.0.0.1:8766")
+logger = logging.getLogger(__name__)
 
 
 async def _pairing_console() -> None:
@@ -67,7 +76,8 @@ async def _pairing_console() -> None:
                     await asyncio.sleep(2)
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - keep the pairing console available on transient failures
+                logger.warning("Pairing service unavailable: %s", exc)
                 print(f"[ChatGPT Remote Control] Pairing service unavailable: {str(exc)[:180]}")
                 await asyncio.sleep(5)
 
@@ -113,8 +123,11 @@ async def run_remote_agent() -> None:
                         message = json.loads(raw)
                         if not isinstance(message, dict) or message.get("type") != "request": continue
                         request_id = message.get("request_id")
-                        try: result = await _handle_request(message)
-                        except Exception as exc: result = {"ok":False,"error":str(exc)[:300]}
+                        try:
+                            result = await _handle_request(message)
+                        except Exception as exc:  # noqa: BLE001 - return every operation failure to the controller
+                            logger.exception("Remote operation failed")
+                            result = {"ok":False,"error":str(exc)[:300]}
                         await ws.send(json.dumps({"type":"response","request_id":request_id,
                                                   "result":result}))
                 finally:
@@ -122,7 +135,8 @@ async def run_remote_agent() -> None:
         except asyncio.CancelledError:
             pairing_task.cancel()
             raise
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 - reconnect loop must survive transient transport errors
+            logger.warning("Relay connection failed; retrying: %s", exc)
             await asyncio.sleep(delay)
             delay = min(delay*2, 30)
 
