@@ -65,3 +65,32 @@ def test_remote_actions_require_paired_device(monkeypatch):
         response = client.get("/v1/devices/PC/screenshot",
                               headers={"Authorization": "Bearer controller-secret"})
     assert response.status_code == 404
+
+
+def test_controller_generated_code_is_redeemed_by_desktop_and_requires_local_approval(monkeypatch):
+    monkeypatch.setattr(pairing, "DEVICE_TOKEN", "device-secret")
+    monkeypatch.setattr(pairing, "CONTROLLER_TOKEN", "controller-secret")
+    device_headers = {"Authorization": "Bearer device-secret"}
+    controller_headers = {"Authorization": "Bearer controller-secret"}
+    with TestClient(relay.app) as client:
+        generated = client.post("/v1/pairing/controller-code", headers=controller_headers)
+        assert generated.status_code == 200
+        code = generated.json()["code"]
+        assert len(code) == 6 and code.isdigit()
+        redeemed = client.post("/v1/pairing/redeem-from-desktop",
+            params={"device_id": "DESKTOP-CHATGPT"}, headers=device_headers,
+            json={"code": code})
+        assert redeemed.status_code == 200
+        request_id = redeemed.json()["request_id"]
+        assert redeemed.json()["status"] == "awaiting_local_approval"
+        duplicate = client.post("/v1/pairing/redeem-from-desktop",
+            params={"device_id": "DESKTOP-CHATGPT"}, headers=device_headers,
+            json={"code": code})
+        assert duplicate.status_code == 400
+        pending = client.get("/v1/pairing/pending", headers=device_headers,
+            params={"device_id": "DESKTOP-CHATGPT"})
+        assert pending.json()["request_id"] == request_id
+        approved = client.post("/v1/pairing/decision",
+            params={"device_id": "DESKTOP-CHATGPT"}, headers=device_headers,
+            json={"request_id": request_id, "approve": True})
+        assert approved.json()["status"] == "paired"
