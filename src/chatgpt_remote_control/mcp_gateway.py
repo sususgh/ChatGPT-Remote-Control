@@ -43,6 +43,32 @@ async def computer_list_devices() -> dict:
     return await _relay_request("GET", "/v1/devices")
 
 
+
+@mcp.tool()
+async def computer_pair_device(code: str) -> dict:
+    """Pair a Windows computer by redeeming its six-digit, one-time code. The user must approve on Windows."""
+    if not re.fullmatch(r"\\d{6}", code):
+        raise ValueError("Pairing code must contain exactly six digits.")
+    return await _relay_request("POST", "/v1/pairing/redeem", {"code": code})
+
+
+@mcp.tool()
+async def computer_pairing_status(request_id: str) -> dict:
+    """Check whether the Windows user approved or rejected a pairing request."""
+    return await _relay_request("GET", f"/v1/pairing/status/{request_id}")
+
+
+@mcp.tool()
+async def computer_list_paired_devices() -> dict:
+    """List devices paired to this ChatGPT Remote Control gateway."""
+    return await _relay_request("GET", "/v1/paired-devices")
+
+
+@mcp.tool()
+async def computer_unpair_device(device_id: str) -> dict:
+    """Revoke a paired Windows device so it can no longer receive remote-control commands."""
+    return await _relay_request("DELETE", _device_path(device_id) + "/revoke")
+
 @mcp.tool()
 async def computer_start_session(device_id: str) -> dict:
     """Start an explicitly requested remote-control session on a paired device."""
