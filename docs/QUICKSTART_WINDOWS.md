@@ -23,16 +23,18 @@ Generate a session token and start the agent:
 
 ```powershell
 $env:CHATGPT_RC_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:CHATGPT_RC_TOKEN
 python -m chatgpt_remote_control
 ```
 
-Keep the token private. Do not paste it into chat, commit it, or put it in screenshots.
+Copy the printed token locally. Keep it private: do not paste it into chat, commit it, or put it in screenshots.
 
 ## First local test
 
-Open a second PowerShell window:
+Open a second PowerShell window. Paste the token into the variable below on your own computer:
 
 ```powershell
+$env:CHATGPT_RC_TOKEN = "PASTE-THE-LOCAL-TOKEN-HERE"
 $headers = @{ Authorization = "Bearer $env:CHATGPT_RC_TOKEN" }
 Invoke-RestMethod http://127.0.0.1:8765/health
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/v1/session/start -Headers $headers
