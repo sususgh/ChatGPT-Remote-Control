@@ -2,7 +2,7 @@
 
 A security-first remote desktop agent and MCP gateway for controlling an explicitly authorized Windows PC through ChatGPT.
 
-> **Current status: developer preview — repository version 0.2.0.** The codebase contains a local Windows agent, an authenticated outbound WebSocket relay client, a single-process relay API, and an initial Streamable HTTP MCP gateway. The complete pairing experience, production hosting, ChatGPT end-to-end connection, and Windows GUI have **not** been completed or validated yet.
+> **Current status: developer preview — repository version 0.3.0.** The codebase contains a local Windows agent, an authenticated outbound WebSocket relay client, a single-process relay API, and an initial Streamable HTTP MCP gateway. A preview pairing-code flow and MCP device-management tools are now implemented. Persistent storage, per-user OAuth ownership, production hosting, ChatGPT end-to-end connection, and a graphical Windows approval UI have **not** been completed or validated yet.
 
 [简体中文说明](docs/PRODUCT_SPEC.md) · [Windows Quickstart](docs/QUICKSTART_WINDOWS.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Relay Deployment](docs/REMOTE_RELAY_DEPLOYMENT.md) · [MCP Gateway](docs/MCP_GATEWAY.md)
 
@@ -32,8 +32,8 @@ The Windows agent must never expose its local control port directly to the publi
 | Remote transport | Windows-initiated WSS connection, heartbeat, reconnect backoff | Uses provisioned shared device secret |
 | Relay | Authenticated device/controller channels and request correlation | Single process; in-memory device/pending-request state |
 | MCP gateway | Device list, session, screenshot, mouse, keyboard, text tools | Bearer-token gateway; no OAuth or per-user ownership |
-| Pairing | Design documented | One-time numeric pairing code and device registry are **not implemented** |
-| Device management | Connected-device listing | Rename, revoke, multi-user ownership, persistent history are **not implemented** |
+| Pairing | Six-digit one-time code, 5-minute expiry, redemption, status, console approval, in-memory registry | Registry is process-memory only; not production-ready |
+| Device management | Paired-device list and revoke API/MCP tools | No durable registry, per-user ownership, or full credential rotation yet |
 | Automated checks | pytest test files included | CI and full Windows end-to-end test status is not yet confirmed |
 
 Do not treat a documented roadmap item as an implemented feature. See [Product specification and status](docs/PRODUCT_SPEC.md).
@@ -51,7 +51,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 This creates a project-local `.venv`, installs the desktop dependencies, generates a local token, and starts the loopback-only local agent. Keep the token private. This source-run workflow does not require an MSI/EXE package or administrator privileges, but it **does require Python to be installed separately** and pip to download dependencies.
 
-For remote mode, first deploy the relay and provision the device secret securely:
+For remote mode, first deploy the relay and provision the device secret securely. Also set `CHATGPT_RC_RELAY_API_URL` to the relay's HTTPS API base URL on the Windows PC so it can request and poll pairing codes:
 
 ```powershell
 $env:CHATGPT_RC_RELAY_URL = "wss://YOUR-RELAY-HOST/v1/device/connect"
@@ -64,7 +64,7 @@ See [Windows Quickstart](docs/QUICKSTART_WINDOWS.md) and [Remote Relay Deploymen
 
 ## 4. Pairing and device-management target
 
-The planned user experience is:
+The preview user experience is:
 
 1. Start the Windows app; it displays a short-lived numeric pairing code (planned default: 6 digits, 5-minute expiry).
 2. In the ChatGPT plugin, choose **Add computer** and enter the code.
@@ -73,7 +73,7 @@ The planned user experience is:
 5. The plugin shows the paired PC, connection state, last-seen time, and permission profile.
 6. The user can pause, disconnect, revoke, or remove a device.
 
-**Important:** this is a target design, not a feature currently available in the code. The current remote agent uses a pre-provisioned `CHATGPT_RC_DEVICE_TOKEN`. Detailed requirements are in [Pairing and device lifecycle](docs/PAIRING_DESIGN.md).
+**Preview limitation:** pairing records live only in relay process memory and disappear on restart. The current remote agent still authenticates its WSS channel with the provisioned `CHATGPT_RC_DEVICE_TOKEN`; pairing does not yet mint a unique per-device credential. Do not expose this preview as a public multi-user service. See [Pairing and device lifecycle](docs/PAIRING_DESIGN.md).
 
 ## 5. Permission and safety model
 
@@ -119,7 +119,8 @@ Run these checks before merging. A passing unit test suite does not prove a real
 - [x] Initial single-process relay and request correlation.
 - [x] Initial Streamable HTTP MCP gateway and typed tools.
 - [ ] Verify CI, lint, unit tests, and Windows integration tests.
-- [ ] Implement one-time numeric pairing, local approval, credential exchange, and revocation.
+- [x] Implement preview one-time numeric pairing, local console approval, status, device listing, and revoke API/MCP tools.
+- [ ] Replace in-memory pairing state with a transactional persistent database and issue unique per-device credentials.
 - [ ] Persist device registry, permission grants, audit events, and session history.
 - [ ] Add per-user authorization/OAuth and production rate limiting.
 - [ ] Add visible Windows companion/tray UI, local takeover, and emergency stop.
