@@ -6,11 +6,11 @@ This document defines how the ChatGPT-facing plugin/connector is intended to wor
 
 ## Current state
 
-- A private ChatGPT plugin named `chatgpt-remote-control` was created and its recorded version is 0.2.0.
+- A private ChatGPT plugin named `chatgpt-remote-control` was created and its recorded version is 0.2.0; the repository now exposes preview pairing tools in its MCP gateway.
 - This repository contains an initial MCP Streamable HTTP gateway at `/mcp`.
 - The plugin's live connection to a deployed instance of this gateway has **not** been confirmed by an end-to-end test.
 - The current gateway uses a static bearer token. It is not a full OAuth authorization server.
-- One-time numeric pairing and device registry APIs are not implemented yet.
+- The repository now implements preview numeric pairing, local console approval, pairing status, paired-device listing, and revoke APIs. These are not yet production-ready because state is in-memory and the ChatGPT gateway still uses a shared controller bearer token.
 
 Plugin creation, plugin metadata updates, MCP endpoint deployment, and actual Windows control are separate milestones. Do not infer success in one layer from success in another.
 
@@ -41,7 +41,7 @@ The gateway currently registers these tools:
 
 | Tool | Purpose |
 |---|---|
-| `computer_list_devices` | List currently connected devices |
+| `computer_list_devices` | List currently connected, paired devices |\n| `computer_pair_device` | Redeem a six-digit one-time pairing code |\n| `computer_pairing_status` | Check local approval result |\n| `computer_list_paired_devices` | List registered paired devices |\n| `computer_unpair_device` | Revoke a paired device |
 | `computer_start_session` | Start a device session |
 | `computer_get_screenshot` | Capture the desktop |
 | `computer_mouse_move` | Move pointer |
