@@ -9,8 +9,14 @@ if (-not (Test-Path $VenvPython)) {
 }
 
 $Bytes = New-Object byte[] 32
-[Security.Cryptography.RandomNumberGenerator]::Fill($Bytes)
-$env:CHATGPT_RC_TOKEN = [Convert]::ToHexString($Bytes)
+$Rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+try {
+    $Rng.GetBytes($Bytes)
+}
+finally {
+    $Rng.Dispose()
+}
+$env:CHATGPT_RC_TOKEN = [BitConverter]::ToString($Bytes).Replace("-", "")
 
 Write-Host ""
 Write-Host "LOCAL AGENT TOKEN (keep private; do not send it to anyone):" -ForegroundColor Yellow
