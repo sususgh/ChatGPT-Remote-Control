@@ -1,8 +1,4 @@
-"""MCP tools that expose the authenticated relay to ChatGPT clients.
-
-Protect the public MCP endpoint with a distinct MCP access token at the edge
-or with the middleware below. The relay controller secret remains server-side.
-"""
+"""MCP tools that expose the authenticated relay to ChatGPT clients."""
 from __future__ import annotations
 
 import contextlib
@@ -27,10 +23,8 @@ async def _relay_request(method: str, path: str, payload: dict | None = None):
     headers = {"Authorization": f"Bearer {RELAY_CONTROLLER_TOKEN}"}
     async with httpx.AsyncClient(timeout=20.0) as client:
         response = await client.request(
-            method,
-            f"{RELAY_API_URL.rstrip('/')}{path}",
-            headers=headers,
-            json=payload,
+            method, f"{RELAY_API_URL.rstrip('/')}{path}",
+            headers=headers, json=payload,
         )
         response.raise_for_status()
         return response.json()
@@ -132,14 +126,21 @@ async def require_mcp_access_token(request: Request, call_next):
 
 @app.get("/health")
 def health():
-    return {"status": "online", "mcp_path": "/mcp",
-            "mcp_access_configured": bool(MCP_ACCESS_TOKEN),
-            "relay_controller_configured": bool(RELAY_CONTROLLER_TOKEN)}
+    return {
+        "status": "online",
+        "mcp_path": "/mcp",
+        "mcp_access_configured": bool(MCP_ACCESS_TOKEN),
+        "relay_controller_configured": bool(RELAY_CONTROLLER_TOKEN),
+    }
 
 
 app.mount("/mcp", mcp.streamable_http_app())
 
 
-if __name__ == "__main__":
+def main() -> None:
     import uvicorn
     uvicorn.run("chatgpt_remote_control.mcp_gateway:app", host="127.0.0.1", port=8767)
+
+
+if __name__ == "__main__":
+    main()
