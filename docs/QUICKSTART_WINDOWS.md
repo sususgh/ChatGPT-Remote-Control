@@ -1,63 +1,48 @@
-# Windows Quickstart (Developer Preview)
+# Windows Quickstart — run from source, no installer package
 
-This starts the first local agent prototype. It is **not yet remotely reachable by ChatGPT**: the service intentionally binds to loopback only until the authenticated remote gateway and ChatGPT connector are implemented and reviewed.
+This project can be launched directly from PowerShell. No MSI/EXE installer, Windows service installer, or administrator permission is required. Python 3.11+ must already be available; the script creates a project-local \`.venv\` and uses pip for Python dependencies.
 
-## Requirements
+## 1. Open PowerShell in the cloned/extracted repository
 
-- Windows 10/11
-- Python 3.11 or newer
-- A logged-in interactive desktop session
+If you downloaded the GitHub ZIP, extract it first, then open PowerShell in the folder containing \`pyproject.toml\`.
 
-## Install
+## 2. Run the local agent
 
-Open PowerShell in the repository folder:
+~~~powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\run_windows.ps1
+~~~
 
-```powershell
+The script creates \`.venv\`, installs the desktop dependencies from \`pyproject.toml\`, generates a local token, and starts the loopback-only agent. The token stays in this PowerShell window; do not send it in chat or commit it.
+
+## 3. Run the remote agent (after a relay is deployed)
+
+Set the relay URL and device credential in the same PowerShell window. These values must be provisioned by the administrator of your relay; do not paste secrets into ChatGPT:
+
+~~~powershell
+$env:CHATGPT_RC_RELAY_URL = "wss://YOUR-RELAY-HOST/v1/device/connect"
+$env:CHATGPT_RC_DEVICE_TOKEN = "YOUR-DEVICE-SECRET"
+$env:CHATGPT_RC_DEVICE_ID = $env:COMPUTERNAME
+.\scripts\run_windows.ps1 -Mode remote
+~~~
+
+Remote mode creates the same local virtual environment if needed, installs the desktop and WebSocket dependencies, and starts the outbound WSS client. It does not open an inbound Windows port and does not require router port forwarding.
+
+## Direct commands (without the helper script)
+
+~~~powershell
 py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[desktop]"
-```
+.\.venv\Scripts\python.exe -m pip install -e ".[desktop,remote]"
+$env:CHATGPT_RC_RELAY_URL = "wss://YOUR-RELAY-HOST/v1/device/connect"
+$env:CHATGPT_RC_DEVICE_TOKEN = "YOUR-DEVICE-SECRET"
+$env:CHATGPT_RC_DEVICE_ID = $env:COMPUTERNAME
+.\.venv\Scripts\python.exe -m chatgpt_remote_control.remote_agent
+~~~
 
-Generate a session token and start the agent:
+## Requirements and limitations
 
-```powershell
-$env:CHATGPT_RC_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-$env:CHATGPT_RC_TOKEN
-python -m chatgpt_remote_control
-```
-
-Copy the printed token locally. Keep it private: do not paste it into chat, commit it, or put it in screenshots.
-
-## First local test
-
-Open a second PowerShell window. Paste the token into the variable below on your own computer:
-
-```powershell
-$env:CHATGPT_RC_TOKEN = "PASTE-THE-LOCAL-TOKEN-HERE"
-$headers = @{ Authorization = "Bearer $env:CHATGPT_RC_TOKEN" }
-Invoke-RestMethod http://127.0.0.1:8765/health
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/v1/session/start -Headers $headers
-Invoke-RestMethod -Uri http://127.0.0.1:8765/v1/screenshot -Headers $headers
-```
-
-The screenshot endpoint returns base64-encoded JPEG data. To move the mouse to a point:
-
-```powershell
-$body = @{ type = "mouse_move"; x = 500; y = 300 } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/v1/action -Headers $headers -ContentType "application/json" -Body $body
-```
-
-Stop the session immediately:
-
-```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/v1/session/stop -Headers $headers
-```
-
-## Safety notes
-
-- The agent is loopback-only and refuses non-loopback bind addresses.
-- A session must be explicitly started before input or screenshots are accepted.
-- The PyAutoGUI upper-left failsafe remains enabled.
-- Do not use this prototype to control a computer you do not own or have permission to administer.
-- Do not expose port 8765 through router port forwarding. Remote access will be implemented through a separate authenticated TLS gateway.
+- Windows 10/11 and Python 3.11+.
+- Python dependencies are downloaded by pip into a local virtual environment; this is not a zero-dependency or fully offline setup.
+- If Python is not installed, install it separately. The project script intentionally does not download or silently install an executable installer.
+- The remote relay and MCP gateway must be deployed separately before ChatGPT can reach the PC.
+- Keep the agent local port bound to loopback. Never configure router port forwarding for port 8765.
