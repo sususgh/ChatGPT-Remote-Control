@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hmac
+import logging
 import os
 import threading
 import time
@@ -25,6 +26,8 @@ PORT = int(os.environ.get("CHATGPT_RC_PORT", "8765"))
 MAX_TYPE_LENGTH = 2000
 MAX_SCROLL = 10
 MAX_SCREEN_FPS = 5
+
+logger = logging.getLogger(__name__)
 
 _state_lock = threading.RLock()
 _session_active = False
@@ -144,8 +147,8 @@ def stop_session() -> dict[str, Any]:
         gui = _pyautogui()
         gui.mouseUp()
         # This MVP emits discrete key presses, never persistent key-down events.
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001 - cleanup must not prevent emergency stop
+        logger.warning("Could not release the mouse during session stop: %s", exc)
     return {"active": False, "emergency_stopped": True}
 
 
@@ -208,7 +211,7 @@ async def live_control(websocket: WebSocket):
     await websocket.accept()
     try:
         auth_message = await asyncio.wait_for(websocket.receive_json(), timeout=5)
-    except (asyncio.TimeoutError, WebSocketDisconnect):
+    except (TimeoutError, WebSocketDisconnect):
         await websocket.close(code=4401)
         return
     token = auth_message.get("token", "") if isinstance(auth_message, dict) else ""
@@ -244,7 +247,8 @@ async def live_control(websocket: WebSocket):
                 payload = Action.model_validate(message.get("action", {}))
                 result = await asyncio.to_thread(_perform, payload)
                 await websocket.send_json({"type": "action_result", "result": result})
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - report action failures to the remote client
+                logger.exception("Live-control action failed")
                 await websocket.send_json({"type": "error", "detail": str(exc)[:300]})
     except WebSocketDisconnect:
         return
