@@ -95,3 +95,24 @@ def test_controller_generated_code_is_redeemed_by_desktop_and_requires_local_app
             params={"device_id": "DESKTOP-CHATGPT"}, headers=device_headers,
             json={"request_id": request_id, "approve": True})
         assert approved.json()["status"] == "paired"
+
+
+def test_controller_can_cancel_pending_pairing_request(monkeypatch):
+    monkeypatch.setattr(pairing, "DEVICE_TOKEN", "device-secret")
+    monkeypatch.setattr(pairing, "CONTROLLER_TOKEN", "controller-secret")
+    device_headers = {"Authorization": "Bearer device-secret"}
+    controller_headers = {"Authorization": "Bearer controller-secret"}
+    with TestClient(relay.app) as client:
+        created = client.post("/v1/pairing/code", headers=device_headers,
+                              json={"device_id": "DESKTOP-CANCEL", "display_name": "Cancel PC"})
+        code = created.json()["code"]
+        redeemed = client.post("/v1/pairing/redeem", headers=controller_headers,
+                               json={"code": code})
+        request_id = redeemed.json()["request_id"]
+        cancelled = client.delete(f"/v1/pairing/requests/{request_id}", headers=controller_headers)
+        assert cancelled.status_code == 200
+        assert cancelled.json()["status"] == "cancelled"
+        status = client.get(f"/v1/pairing/status/{request_id}", headers=controller_headers)
+        assert status.json()["status"] == "cancelled"
+        duplicate = client.delete(f"/v1/pairing/requests/{request_id}", headers=controller_headers)
+        assert duplicate.status_code == 409
