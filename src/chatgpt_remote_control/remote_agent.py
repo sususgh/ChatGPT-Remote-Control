@@ -82,7 +82,7 @@ def _run_pairing_window() -> None:
                 result = response.json()
                 pc_code.set(str(result.get("code", "生成失败")))
                 set_status("服务已连接。你也可以把上方电脑码输入 ChatGPT 完成反向绑定。")
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - keep the pairing UI responsive and report request errors
                 pc_code.set("不可用")
                 set_status(f"配对服务连接失败：{str(exc)[:160]}")
 
@@ -109,7 +109,7 @@ def _run_pairing_window() -> None:
                 bind_button.configure(state="normal")
                 code_entry.configure(state="normal")
                 code_entry.delete(0, "end")
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - keep the pairing UI responsive and report request errors
                 set_status(f"处理绑定请求失败：{str(exc)[:160]}")
 
         def bind_device() -> None:
@@ -133,7 +133,7 @@ def _run_pairing_window() -> None:
                 set_status("请求已提交。请在这台电脑上点击“批准绑定”或“取消”。")
                 approve_button.configure(state="normal")
                 reject_button.configure(state="normal")
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - keep the pairing UI responsive and report request errors
                 set_status(f"绑定失败：{str(exc)[:160]}")
 
         bind_button.configure(command=bind_device)
@@ -159,7 +159,7 @@ def _run_pairing_window() -> None:
                         code_entry.configure(state="disabled")
                         approve_button.configure(state="normal")
                         reject_button.configure(state="normal")
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - keep the pairing UI responsive and report request errors
                     set_status(f"检查待处理绑定请求失败：{str(exc)[:140]}")
             root.after(1200, poll_pending_request)
 
