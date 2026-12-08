@@ -1,6 +1,5 @@
-from fastapi.testclient import TestClient
-
 from chatgpt_remote_control import relay
+from fastapi.testclient import TestClient
 
 def test_relay_health(monkeypatch):
     monkeypatch.setattr(relay, "DEVICE_TOKEN", "device-secret")
