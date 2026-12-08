@@ -238,7 +238,7 @@ async def live_control(websocket: WebSocket):
                 message = await asyncio.wait_for(
                     websocket.receive_json(), timeout=1 / MAX_SCREEN_FPS
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 continue
             if not isinstance(message, dict) or message.get("type") != "action":
                 await websocket.send_json({"type": "error", "detail": "Expected an action message."})
@@ -247,7 +247,7 @@ async def live_control(websocket: WebSocket):
                 payload = Action.model_validate(message.get("action", {}))
                 result = await asyncio.to_thread(_perform, payload)
                 await websocket.send_json({"type": "action_result", "result": result})
-            except Exception as exc:  # noqa: BLE001 - report action failures to the remote client
+            except Exception as exc:
                 logger.exception("Live-control action failed")
                 await websocket.send_json({"type": "error", "detail": str(exc)[:300]})
     except WebSocketDisconnect:
