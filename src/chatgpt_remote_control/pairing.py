@@ -17,6 +17,13 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 router = APIRouter()
+_revoke_handler = None
+
+
+def set_revoke_handler(handler) -> None:
+    """Register an async callback to close a revoked device's live relay socket."""
+    global _revoke_handler
+    _revoke_handler = handler
 DEVICE_TOKEN = os.environ.get("CHATGPT_RC_DEVICE_TOKEN", "")
 CONTROLLER_TOKEN = os.environ.get("CHATGPT_RC_CONTROLLER_TOKEN", "")
 CODE_TTL = 300
@@ -225,7 +232,7 @@ def list_paired_devices(authorization: str | None = Header(default=None)):
 
 
 @router.delete("/v1/devices/{device_id}/revoke")
-def revoke_device(device_id: str, authorization: str | None = Header(default=None)):
+async def revoke_device(device_id: str, authorization: str | None = Header(default=None)):
     _controller_auth(authorization)
     device_id = _valid_device_id(device_id)
     item = _devices.get(device_id)
@@ -233,6 +240,8 @@ def revoke_device(device_id: str, authorization: str | None = Header(default=Non
         raise HTTPException(404, "Paired device not found.")
     item["revoked_at"] = time.time()
     item["status"] = "revoked"
+    if _revoke_handler is not None:
+        await _revoke_handler(device_id)
     return {"device_id": device_id, "revoked": True}
 
 
