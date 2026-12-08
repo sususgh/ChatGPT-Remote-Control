@@ -172,6 +172,16 @@ def _run_pairing_window() -> None:
                 set_status("已取消输入，没有提交绑定请求。")
 
         cancel_button.configure(command=cancel)
+
+        def close_window() -> None:
+            if request_id:
+                try:
+                    decide(False)
+                except Exception:
+                    logger.exception("Could not reject pending pairing request while closing window")
+            root.destroy()
+
+        root.protocol("WM_DELETE_WINDOW", close_window)
         create_pc_code()
         root.after(1200, poll_pending_request)
         root.mainloop()
