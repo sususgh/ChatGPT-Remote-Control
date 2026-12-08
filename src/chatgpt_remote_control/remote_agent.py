@@ -53,6 +53,10 @@ def _run_pairing_window() -> None:
         bind_button.pack(side="left", expand=True, fill="x", padx=(0, 5))
         cancel_button = ttk.Button(actions, text="取消")
         cancel_button.pack(side="left", expand=True, fill="x", padx=(5, 0))
+        approve_button = ttk.Button(actions, text="批准绑定", state="disabled")
+        approve_button.pack(side="left", expand=True, fill="x", padx=(5, 0))
+        reject_button = ttk.Button(actions, text="拒绝", state="disabled")
+        reject_button.pack(side="left", expand=True, fill="x", padx=(5, 0))
 
         ttk.Separator(frame).pack(fill="x", pady=12)
         ttk.Label(frame, text="本电脑生成的 5 分钟一次性绑定码：").pack(anchor="w")
@@ -100,6 +104,8 @@ def _run_pairing_window() -> None:
                 else:
                     set_status("已拒绝/取消本次绑定请求。")
                 request_id = None
+                approve_button.configure(state="disabled")
+                reject_button.configure(state="disabled")
                 bind_button.configure(state="normal")
                 code_entry.configure(state="normal")
                 code_entry.delete(0, "end")
@@ -131,10 +137,31 @@ def _run_pairing_window() -> None:
                 set_status(f"绑定失败：{str(exc)[:160]}")
 
         bind_button.configure(command=bind_device)
-        approve_button = ttk.Button(actions, text="批准绑定", command=lambda: decide(True), state="disabled")
-        approve_button.pack(side="left", expand=True, fill="x", padx=(5, 0))
-        reject_button = ttk.Button(actions, text="拒绝", command=lambda: decide(False), state="disabled")
-        reject_button.pack(side="left", expand=True, fill="x", padx=(5, 0))
+        approve_button.configure(command=lambda: decide(True))
+        reject_button.configure(command=lambda: decide(False))
+
+        def poll_pending_request() -> None:
+            nonlocal request_id
+            if request_id is None:
+                try:
+                    response = client.get(
+                        "/v1/pairing/pending",
+                        params={"device_id": DEVICE_ID},
+                        headers=headers,
+                    )
+                    response.raise_for_status()
+                    pending = response.json()
+                    if pending.get("request_id"):
+                        request_id = pending["request_id"]
+                        requester = pending.get("display_name") or "ChatGPT"
+                        set_status(f"收到来自 {requester} 的绑定请求。请在本机批准或拒绝。")
+                        bind_button.configure(state="disabled")
+                        code_entry.configure(state="disabled")
+                        approve_button.configure(state="normal")
+                        reject_button.configure(state="normal")
+                except Exception as exc:
+                    set_status(f"检查待处理绑定请求失败：{str(exc)[:140]}")
+            root.after(1200, poll_pending_request)
 
         def cancel() -> None:
             if request_id:
@@ -146,6 +173,7 @@ def _run_pairing_window() -> None:
 
         cancel_button.configure(command=cancel)
         create_pc_code()
+        root.after(1200, poll_pending_request)
         root.mainloop()
 
 
