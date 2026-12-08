@@ -40,6 +40,7 @@
 
 - `POST /v1/pairing/redeem`：插件提交配对码，返回待本机批准的请求 ID。
 - `GET /v1/pairing/status/{request_id}`：查询批准状态。
+- `DELETE /v1/pairing/requests/{request_id}`：控制端取消尚未完成本机批准的配对请求；已完成或已拒绝的请求不可再次取消。
 - `DELETE /v1/devices/{device_id}/revoke`：撤销设备配对。\n- `GET /v1/paired-devices`：列出已绑定设备。
 
 成功兑换只返回短时配对请求 ID；必须在 Windows 本机明确批准后才登记设备。当前仍未签发每台设备独立的长期凭据。
@@ -74,7 +75,7 @@ UNPAIRED
        ├─ expired → UNPAIRED
        ├─ rejected → UNPAIRED
        └─ plugin redeem → AWAITING_LOCAL_APPROVAL
-            ├─ rejected/timeout → UNPAIRED
+            ├─ controller cancel / local reject / timeout → UNPAIRED
             └─ local approve → PAIRED
                  ├─ connect → ONLINE
                  ├─ disconnect → OFFLINE
