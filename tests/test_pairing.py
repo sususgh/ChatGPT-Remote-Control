@@ -116,3 +116,28 @@ def test_controller_can_cancel_pending_pairing_request(monkeypatch):
         assert status.json()["status"] == "cancelled"
         duplicate = client.delete(f"/v1/pairing/requests/{request_id}", headers=controller_headers)
         assert duplicate.status_code == 409
+
+
+def test_revoke_calls_live_connection_cleanup_handler(monkeypatch):
+    monkeypatch.setattr(pairing, "DEVICE_TOKEN", "device-secret")
+    monkeypatch.setattr(pairing, "CONTROLLER_TOKEN", "controller-secret")
+    called = []
+
+    async def close_device(device_id):
+        called.append(device_id)
+
+    monkeypatch.setattr(pairing, "_revoke_handler", close_device)
+    controller_headers = {"Authorization": "Bearer controller-secret"}
+    pairing._devices["DESKTOP-LIVE"] = {
+        "device_id": "DESKTOP-LIVE",
+        "display_name": "Live PC",
+        "created_at": 1,
+        "revoked_at": None,
+    }
+    with TestClient(relay.app) as client:
+        response = client.delete(
+            "/v1/devices/DESKTOP-LIVE/revoke",
+            headers=controller_headers,
+        )
+    assert response.status_code == 200
+    assert called == ["DESKTOP-LIVE"]
