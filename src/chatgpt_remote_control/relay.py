@@ -20,6 +20,7 @@ CONTROLLER_TOKEN = os.environ.get("CHATGPT_RC_CONTROLLER_TOKEN", "")
 REQUEST_TIMEOUT = float(os.environ.get("CHATGPT_RC_REQUEST_TIMEOUT", "15"))
 _devices: dict[str, WebSocket] = {}
 _pending: dict[str, asyncio.Future[dict[str, Any]]] = {}
+_pending_devices: dict[str, str] = {}
 _lock = asyncio.Lock()
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,7 @@ async def _request_device(device_id: str, operation: str, payload: dict[str, Any
         request_id = str(uuid.uuid4())
         future = asyncio.get_running_loop().create_future()
         _pending[request_id] = future
+        _pending_devices[request_id] = device_id
     try:
         await socket.send_json({"type":"request","request_id":request_id,
             "operation":operation,"payload":payload or {},"issued_at":time.time()})
@@ -64,6 +66,7 @@ async def _request_device(device_id: str, operation: str, payload: dict[str, Any
     finally:
         async with _lock:
             _pending.pop(request_id, None)
+            _pending_devices.pop(request_id, None)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -82,7 +85,8 @@ async def _close_revoked_device(device_id: str) -> None:
     """Close the active socket and resolve in-flight requests after device revocation."""
     async with _lock:
         socket = _devices.pop(device_id, None)
-        pending = list(_pending.values())
+        pending = [future for request_id, future in _pending.items()
+                   if _pending_devices.get(request_id) == device_id]
     for future in pending:
         if not future.done():
             future.set_result({"ok": False, "error": "Device pairing has been revoked."})
