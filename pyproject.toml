@@ -8,7 +8,7 @@ version = "0.3.0"
 description = "Security-first real-time computer control for ChatGPT with an authorized Windows agent."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Proprietary - no license granted yet" }
+license = "LicenseRef-Proprietary"
 dependencies = [
   "fastapi>=0.110",
   "uvicorn[standard]>=0.29",
