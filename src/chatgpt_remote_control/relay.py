@@ -151,7 +151,7 @@ async def device_connect(websocket: WebSocket):
                     future.set_result(message.get("result", {"ok":False,"error":"Empty response"}))
             elif message.get("type") == "heartbeat":
                 await websocket.send_json({"type":"heartbeat_ack","timestamp":time.time()})
-    except (asyncio.TimeoutError, WebSocketDisconnect):
+    except (TimeoutError, WebSocketDisconnect):
         pass
     finally:
         if device_id:
