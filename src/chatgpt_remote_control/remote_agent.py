@@ -21,65 +21,143 @@ RELAY_API_URL = os.environ.get("CHATGPT_RC_RELAY_API_URL", "http://127.0.0.1:876
 logger = logging.getLogger(__name__)
 
 
-async def _pairing_console() -> None:
-    """Display one-time codes and require visible local approval in the Windows console."""
+def _run_pairing_window() -> None:
+    """Show a Windows pairing window with code entry, bind, approve, and cancel actions."""
+    import re
+    import tkinter as tk
+    from tkinter import ttk
+
     headers = {"Authorization": f"Bearer {DEVICE_TOKEN}"}
-    pasted_code = await asyncio.to_thread(input, "Paste ChatGPT-generated pairing code (Enter to show PC code): ")
-    if pasted_code.strip():
-        async with httpx.AsyncClient(base_url=RELAY_API_URL.rstrip("/"), timeout=10.0) as client:
-            response = await client.post("/v1/pairing/redeem-from-desktop", params={"device_id": DEVICE_ID}, headers={"Authorization": f"Bearer {DEVICE_TOKEN}"}, json={"code": pasted_code.strip()})
-            response.raise_for_status()
-            request_id = response.json()["request_id"]
-            print("Pairing request submitted; approve it on this PC.")
-            while True:
-                pending = await client.get("/v1/pairing/pending", params={"device_id": DEVICE_ID}, headers={"Authorization": f"Bearer {DEVICE_TOKEN}"})
-                pending.raise_for_status()
-                item = pending.json()
-                if item.get("request_id") == request_id:
-                    answer = await asyncio.to_thread(input, "Approve pairing? Type YES: ")
-                    decision = await client.post("/v1/pairing/decision", params={"device_id": DEVICE_ID}, headers={"Authorization": f"Bearer {DEVICE_TOKEN}"}, json={"request_id": request_id, "approve": answer.strip() == "YES"})
-                    decision.raise_for_status()
-                    print("Pairing result: " + decision.json().get("status", "unknown"))
-                    return
-                await asyncio.sleep(2)
-    async with httpx.AsyncClient(base_url=RELAY_API_URL.rstrip("/"), timeout=10.0) as client:
-        while True:
+    with httpx.Client(base_url=RELAY_API_URL.rstrip("/"), timeout=8.0) as client:
+        root = tk.Tk()
+        root.title("ChatGPT Remote Control - 设备绑定")
+        root.geometry("470x330")
+        root.resizable(False, False)
+        root.attributes("-topmost", True)
+
+        status = tk.StringVar(value="正在连接配对服务…")
+        pc_code = tk.StringVar(value="获取中…")
+        request_id: str | None = None
+
+        frame = ttk.Frame(root, padding=18)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text="绑定 ChatGPT 设备", font=("Microsoft YaHei UI", 15, "bold")).pack(anchor="w")
+        ttk.Label(frame, text="将 ChatGPT 生成的 6 位绑定码粘贴到下方，然后点击“绑定设备”。").pack(anchor="w", pady=(8, 10))
+        code_entry = ttk.Entry(frame, font=("Consolas", 16), justify="center")
+        code_entry.pack(fill="x", pady=(0, 8))
+        code_entry.focus_set()
+
+        actions = ttk.Frame(frame)
+        actions.pack(fill="x")
+        bind_button = ttk.Button(actions, text="绑定设备")
+        bind_button.pack(side="left", expand=True, fill="x", padx=(0, 5))
+        cancel_button = ttk.Button(actions, text="取消")
+        cancel_button.pack(side="left", expand=True, fill="x", padx=(5, 0))
+
+        ttk.Separator(frame).pack(fill="x", pady=12)
+        ttk.Label(frame, text="本电脑生成的 5 分钟一次性绑定码：").pack(anchor="w")
+        ttk.Label(frame, textvariable=pc_code, font=("Consolas", 22, "bold")).pack(anchor="center", pady=5)
+        ttk.Label(frame, textvariable=status, wraplength=420).pack(anchor="w", pady=(8, 0))
+
+        def set_status(message: str) -> None:
+            status.set(message)
+            root.update_idletasks()
+
+        def create_pc_code() -> None:
             try:
-                response = await client.post("/v1/pairing/code", headers=headers,
-                    json={"device_id": DEVICE_ID, "display_name": DEVICE_ID})
+                response = client.post(
+                    "/v1/pairing/code",
+                    headers=headers,
+                    json={"device_id": DEVICE_ID, "display_name": DEVICE_ID},
+                )
                 if response.status_code == 409:
-                    print("[ChatGPT Remote Control] This computer is already paired.")
+                    pc_code.set("已绑定")
+                    set_status("这台电脑已经绑定。需要移除设备时，请在 ChatGPT 插件中执行取消绑定。")
                     return
                 response.raise_for_status()
                 result = response.json()
-                expires_at = time.time() + int(result.get("expires_in", 300))
-                print("\n[ChatGPT Remote Control] Pairing code (valid for 5 minutes):")
-                print(f"    {result['code']}\n")
-                while time.time() < expires_at:
-                    pending = await client.get("/v1/pairing/pending",
-                        params={"device_id": DEVICE_ID}, headers=headers)
-                    pending.raise_for_status()
-                    item = pending.json()
-                    if item.get("request_id"):
-                        print(f"[ChatGPT Remote Control] ChatGPT requests to pair: {item.get('display_name', DEVICE_ID)}")
-                        answer = await asyncio.to_thread(
-                            input, "Approve this pairing on this PC? Type YES to approve, anything else to reject: "
-                        )
-                        decision = await client.post("/v1/pairing/decision",
-                            params={"device_id": DEVICE_ID}, headers=headers,
-                            json={"request_id": item["request_id"], "approve": answer.strip() == "YES"})
-                        decision.raise_for_status()
-                        print(f"[ChatGPT Remote Control] Pairing result: {decision.json().get('status')}")
-                        if decision.json().get("status") == "paired":
-                            return
-                        break
-                    await asyncio.sleep(2)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:  # noqa: BLE001 - keep the pairing console available on transient failures
-                logger.warning("Pairing service unavailable: %s", exc)
-                print(f"[ChatGPT Remote Control] Pairing service unavailable: {str(exc)[:180]}")
-                await asyncio.sleep(5)
+                pc_code.set(str(result.get("code", "生成失败")))
+                set_status("服务已连接。你也可以把上方电脑码输入 ChatGPT 完成反向绑定。")
+            except Exception as exc:
+                pc_code.set("不可用")
+                set_status(f"配对服务连接失败：{str(exc)[:160]}")
+
+        def decide(approve: bool) -> None:
+            nonlocal request_id
+            if not request_id:
+                return
+            try:
+                response = client.post(
+                    "/v1/pairing/decision",
+                    params={"device_id": DEVICE_ID},
+                    headers=headers,
+                    json={"request_id": request_id, "approve": approve},
+                )
+                response.raise_for_status()
+                result = response.json()
+                if result.get("status") == "paired":
+                    set_status("绑定成功！这台电脑已获本机批准。")
+                else:
+                    set_status("已拒绝/取消本次绑定请求。")
+                request_id = None
+                bind_button.configure(state="normal")
+                code_entry.configure(state="normal")
+                code_entry.delete(0, "end")
+            except Exception as exc:
+                set_status(f"处理绑定请求失败：{str(exc)[:160]}")
+
+        def bind_device() -> None:
+            nonlocal request_id
+            code = code_entry.get().strip()
+            if not re.fullmatch(r"\d{6}", code):
+                set_status("绑定码必须是 6 位数字。")
+                return
+            try:
+                response = client.post(
+                    "/v1/pairing/redeem-from-desktop",
+                    params={"device_id": DEVICE_ID},
+                    headers=headers,
+                    json={"code": code},
+                )
+                response.raise_for_status()
+                result = response.json()
+                request_id = result["request_id"]
+                bind_button.configure(state="disabled")
+                code_entry.configure(state="disabled")
+                set_status("请求已提交。请在这台电脑上点击“批准绑定”或“取消”。")
+                approve_button.configure(state="normal")
+                reject_button.configure(state="normal")
+            except Exception as exc:
+                set_status(f"绑定失败：{str(exc)[:160]}")
+
+        bind_button.configure(command=bind_device)
+        approve_button = ttk.Button(actions, text="批准绑定", command=lambda: decide(True), state="disabled")
+        approve_button.pack(side="left", expand=True, fill="x", padx=(5, 0))
+        reject_button = ttk.Button(actions, text="拒绝", command=lambda: decide(False), state="disabled")
+        reject_button.pack(side="left", expand=True, fill="x", padx=(5, 0))
+
+        def cancel() -> None:
+            if request_id:
+                decide(False)
+            else:
+                code_entry.configure(state="normal")
+                code_entry.delete(0, "end")
+                set_status("已取消输入，没有提交绑定请求。")
+
+        cancel_button.configure(command=cancel)
+        create_pc_code()
+        root.mainloop()
+
+
+async def _pairing_console() -> None:
+    """Run the interactive Windows pairing window without blocking the relay loop."""
+    try:
+        await asyncio.to_thread(_run_pairing_window)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logger.exception("Could not open the Windows pairing window")
+        print(f"[ChatGPT Remote Control] Pairing window unavailable: {str(exc)[:180]}")
 
 
 async def _handle_request(message: dict[str, Any]) -> dict[str, Any]:
