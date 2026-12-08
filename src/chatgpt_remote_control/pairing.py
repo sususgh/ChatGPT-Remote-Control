@@ -234,3 +234,16 @@ def revoke_device(device_id: str, authorization: str | None = Header(default=Non
     item["revoked_at"] = time.time()
     item["status"] = "revoked"
     return {"device_id": device_id, "revoked": True}
+
+
+@router.delete("/v1/pairing/requests/{request_id}")
+def cancel_pairing_request(request_id: str, authorization: str | None = Header(default=None)):
+    """Cancel a pending pairing request from the ChatGPT controller."""
+    _controller_auth(authorization)
+    item = _requests.get(request_id)
+    if not item:
+        raise HTTPException(404, "Pairing request not found.")
+    if item["status"] != "awaiting_local_approval":
+        raise HTTPException(409, "Only a pending pairing request can be cancelled.")
+    item["status"] = "cancelled"
+    return {"request_id": request_id, "status": "cancelled"}
