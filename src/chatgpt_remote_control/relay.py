@@ -78,6 +78,22 @@ async def lifespan(_: FastAPI):
             logger.debug("Socket already closed during relay shutdown: %s", exc)
 
 app = FastAPI(title="ChatGPT Remote Control Relay", version="0.3.0", lifespan=lifespan)
+async def _close_revoked_device(device_id: str) -> None:
+    """Close the active socket and resolve in-flight requests after device revocation."""
+    async with _lock:
+        socket = _devices.pop(device_id, None)
+        pending = list(_pending.values())
+    for future in pending:
+        if not future.done():
+            future.set_result({"ok": False, "error": "Device pairing has been revoked."})
+    if socket is not None:
+        try:
+            await socket.close(code=4403, reason="Device pairing has been revoked")
+        except (OSError, RuntimeError, WebSocketDisconnect) as exc:
+            logger.debug("Revoked device socket was already closed: %s", exc)
+
+
+pairing.set_revoke_handler(_close_revoked_device)
 app.include_router(pairing.router)
 
 @app.get("/health")
