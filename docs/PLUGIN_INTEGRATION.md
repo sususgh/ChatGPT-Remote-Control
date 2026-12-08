@@ -41,7 +41,8 @@ The gateway currently registers these tools:
 
 | Tool | Purpose |
 |---|---|
-| `computer_list_devices` | List currently connected, paired devices |\n| `computer_pair_device` | Redeem a six-digit one-time pairing code |\n| `computer_pairing_status` | Check local approval result |\n| `computer_list_paired_devices` | List registered paired devices |\n| `computer_unpair_device` | Revoke a paired device |
+| `computer_list_devices` | List currently connected, paired devices |\n| `computer_pair_device` | Redeem a six-digit one-time pairing code |\n| `computer_pairing_status` | Check local approval result |
+| `computer_cancel_pairing` | Cancel a pending pairing request before local approval |\n| `computer_list_paired_devices` | List registered paired devices |\n| `computer_unpair_device` | Revoke a paired device |
 | `computer_start_session` | Start a device session |
 | `computer_get_screenshot` | Capture the desktop |
 | `computer_mouse_move` | Move pointer |
@@ -72,6 +73,7 @@ Use independent high-entropy secrets for each trust boundary. Do not place secre
 1. Add computer by entering a one-time numeric pairing code.
 2. Show pending local approval and pairing outcome.
 3. List paired devices and show online/offline/connecting/session states.
+4. Cancel a pending pairing request, and separately revoke an already paired device.
 4. Select Observe, Standard, Developer, or Full Control permission profile.
 5. Start, pause, stop, disconnect, and revoke devices.
 6. Display last-seen time and recent safe error status.
