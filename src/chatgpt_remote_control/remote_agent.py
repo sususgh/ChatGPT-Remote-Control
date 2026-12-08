@@ -125,7 +125,7 @@ async def run_remote_agent() -> None:
                         request_id = message.get("request_id")
                         try:
                             result = await _handle_request(message)
-                        except Exception as exc:  # noqa: BLE001 - return every operation failure to the controller
+                        except Exception as exc:
                             logger.exception("Remote operation failed")
                             result = {"ok":False,"error":str(exc)[:300]}
                         await ws.send(json.dumps({"type":"response","request_id":request_id,
