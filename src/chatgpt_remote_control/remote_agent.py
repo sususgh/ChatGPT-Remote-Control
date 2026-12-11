@@ -59,8 +59,19 @@ def _run_pairing_window() -> None:
         reject_button.pack(side="left", expand=True, fill="x", padx=(5, 0))
 
         ttk.Separator(frame).pack(fill="x", pady=12)
-        ttk.Label(frame, text="本电脑生成的 5 分钟一次性绑定码：").pack(anchor="w")
-        ttk.Label(frame, textvariable=pc_code, font=("Consolas", 22, "bold")).pack(anchor="center", pady=5)
+        ttk.Label(frame, text="本电脑配对码（6 位数字，有效期 5 分钟）：", font=("Microsoft YaHei UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(frame, textvariable=pc_code, font=("Consolas", 30, "bold"), foreground="#1769e0").pack(anchor="center", pady=8)
+
+        def copy_pc_code() -> None:
+            value = pc_code.get().strip()
+            if re.fullmatch(r"\\d{6}", value):
+                root.clipboard_clear()
+                root.clipboard_append(value)
+                set_status("配对码已复制。请在 ChatGPT / DSH 插件中选择“手动输入配对码”。")
+            else:
+                set_status("当前没有可复制的有效配对码。")
+
+        ttk.Button(frame, text="复制配对码", command=copy_pc_code).pack(anchor="center", pady=(0, 4))
         ttk.Label(frame, textvariable=status, wraplength=420).pack(anchor="w", pady=(8, 0))
 
         def set_status(message: str) -> None:
@@ -81,7 +92,7 @@ def _run_pairing_window() -> None:
                 response.raise_for_status()
                 result = response.json()
                 pc_code.set(str(result.get("code", "生成失败")))
-                set_status("服务已连接。你也可以把上方电脑码输入 ChatGPT 完成反向绑定。")
+                set_status("电脑配对码已显示。请在 ChatGPT / DSH 插件选择“手动输入配对码”；也可使用插件的扫码功能。")
             except Exception as exc:  # noqa: BLE001 - keep the pairing UI responsive and report request errors
                 pc_code.set("不可用")
                 set_status(f"配对服务连接失败：{str(exc)[:160]}")
