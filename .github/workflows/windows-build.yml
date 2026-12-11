@@ -1,0 +1,56 @@
+name: Windows build and verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[desktop,remote,dev]"
+          python -m pip install pyinstaller
+      - name: Compile Python sources
+        run: python -m compileall -q src tests
+      - name: Run unit tests
+        run: python -m pytest -q
+      - name: Lint
+        run: python -m ruff check src tests
+      - name: Build Windows executables
+        run: |
+          pyinstaller --noconfirm --clean --onedir --name ChatGPTRemoteControl --collect-all websockets --collect-all mcp --hidden-import=tkinter src/chatgpt_remote_control/remote_agent.py
+          pyinstaller --noconfirm --clean --onedir --name ChatGPTRemoteControlLocal --collect-all uvicorn --collect-all fastapi --hidden-import=tkinter src/chatgpt_remote_control/__main__.py
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $iscc = Get-ChildItem "$env:ProgramFiles(x86)\Inno Setup\ISCC.exe","$env:ProgramFiles\Inno Setup\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) { throw "Inno Setup compiler not found after installation." }
+          & $iscc.FullName installer\ChatGPTRemoteControl.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatGPT-Remote-Control-Windows
+          path: |
+            dist/ChatGPTRemoteControl/
+            dist/ChatGPTRemoteControlLocal/
+            installer-output/*.exe
+          if-no-files-found: error
+          retention-days: 14
