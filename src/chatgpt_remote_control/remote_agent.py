@@ -64,7 +64,7 @@ def _run_pairing_window() -> None:
 
         def copy_pc_code() -> None:
             value = pc_code.get().strip()
-            if re.fullmatch(r"\\d{6}", value):
+            if re.fullmatch(r"\d{6}", value):
                 root.clipboard_clear()
                 root.clipboard_append(value)
                 set_status("配对码已复制。请在 ChatGPT / DSH 插件中选择“手动输入配对码”。")
